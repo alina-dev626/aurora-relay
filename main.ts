@@ -1,38 +1,26 @@
-// AURORA RELAY — hand-in program (Node 22, standard library only).
-//
-// The game is the static site under game/ (plain HTML/CSS/ES modules, no
-// network). This program copies game/ and screenshots/ into the output
-// directory and writes dossier.json there using the vendored make.fun
-// library, which is the summary the judge reads.
-//
-// Local run:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// Play:       node serve.ts
-
+// AURORA RELAY hand-in entrypoint.
+// Copies the static game and its screenshots into the output folder,
+// then asks the vendored make.fun library to build dossier.json there.
 import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildDossier, type DossierCaps } from "./vendor/makefun-game.ts";
+import { buildDossier } from "./vendor/makefun-game.ts";
 
-const root = fileURLToPath(new URL(".", import.meta.url));
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const here = dirname(fileURLToPath(import.meta.url));
+const target = process.env.MAKEFUN_OUTPUT_DIR || "/output";
 
-// Mirror the scorer's caps so a local run refuses what the grader refuses:
-// at most 4 screenshots of 256 KiB, at most 993 entries and 48 MiB under
-// game/, dossier text capped at 160 KiB.
-const caps: DossierCaps = {
+mkdirSync(target, { recursive: true });
+for (const part of ["game", "screenshots"]) {
+  const from = join(here, part);
+  if (existsSync(from)) cpSync(from, join(target, part), { recursive: true });
+}
+
+const dossier = buildDossier(target, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
-};
-
-mkdirSync(outDir, { recursive: true });
-cpSync(join(root, "game"), join(outDir, "game"), { recursive: true });
-if (existsSync(join(root, "screenshots"))) {
-  cpSync(join(root, "screenshots"), join(outDir, "screenshots"), { recursive: true });
-}
-
-const dossier = buildDossier(outDir, caps);
-writeFileSync(join(outDir, "dossier.json"), dossier);
-console.log(`Aurora Relay handed in: dossier.json ${dossier.length} bytes -> ${outDir}`);
+});
+writeFileSync(join(target, "dossier.json"), dossier);
+console.log("aurora-relay dossier bytes:", dossier.length, "->", target);
